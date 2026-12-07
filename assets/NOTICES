@@ -7280,7 +7280,7 @@ flutter_map
 
 BSD 3-Clause License
 
-Copyright (c) 2018-2026, the 'flutter_map' authors and maintainers
+Copyright (c) 2018-present, the 'flutter_map' authors and maintainers
 
 All rights reserved.
 
@@ -9526,6 +9526,7 @@ http
 http_parser
 matcher
 path
+pool
 pub_semver
 source_span
 string_scanner
