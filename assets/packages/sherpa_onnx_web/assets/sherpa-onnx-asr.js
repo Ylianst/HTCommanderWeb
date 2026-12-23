@@ -75,6 +75,14 @@ function freeConfig(config, Module) {
     freeConfig(config.cohereTranscribe, Module)
   }
 
+  if ('w2vBertCtc' in config) {
+    freeConfig(config.w2vBertCtc, Module)
+  }
+
+  if ('kaldi' in config) {
+    freeConfig(config.kaldi, Module)
+  }
+
   if ('funasrNano' in config) {
     freeConfig(config.funasrNano, Module)
   }
@@ -231,6 +239,18 @@ function initSherpaOnnxOnlineToneCtcModelConfig(config, Module) {
   };
 }
 
+function initSherpaOnnxKaldiModelConfig(config, Module) {
+  const n = Module.lengthBytesUTF8(config.modelDir || '') + 1;
+  const buffer = Module._malloc(n);
+  const len = 4;  // model_dir pointer
+  const ptr = Module._malloc(len);
+
+  Module.stringToUTF8(config.modelDir || '', buffer, n);
+  Module.setValue(ptr, buffer, 'i8*');
+
+  return {buffer: buffer, ptr: ptr, len: len};
+}
+
 function initSherpaOnnxOnlineModelConfig(config, Module) {
   if (!('transducer' in config)) {
     config.transducer = {
@@ -265,6 +285,10 @@ function initSherpaOnnxOnlineModelConfig(config, Module) {
     };
   }
 
+  if (!('kaldi' in config)) {
+    config.kaldi = {modelDir: ''};
+  }
+
   if (!('tokensBuf' in config)) {
     config.tokensBuf = '';
   }
@@ -288,8 +312,10 @@ function initSherpaOnnxOnlineModelConfig(config, Module) {
   const toneCtc =
       initSherpaOnnxOnlineToneCtcModelConfig(config.toneCtc, Module);
 
+  const kaldi = initSherpaOnnxKaldiModelConfig(config.kaldi, Module);
+
   const len = transducer.len + paraformer.len + zipformer2Ctc.len + 9 * 4 +
-      nemoCtc.len + toneCtc.len;
+      nemoCtc.len + toneCtc.len + kaldi.len;
 
   const ptr = Module._malloc(len);
 
@@ -378,6 +404,9 @@ function initSherpaOnnxOnlineModelConfig(config, Module) {
   Module._CopyHeap(toneCtc.ptr, toneCtc.len, ptr + offset);
   offset += toneCtc.len;
 
+  Module._CopyHeap(kaldi.ptr, kaldi.len, ptr + offset);
+  offset += kaldi.len;
+
   return {
     buffer: buffer,
     ptr: ptr,
@@ -387,6 +416,7 @@ function initSherpaOnnxOnlineModelConfig(config, Module) {
     zipformer2Ctc: zipformer2Ctc,
     nemoCtc: nemoCtc,
     toneCtc: toneCtc,
+    kaldi: kaldi,
   };
 }
 
@@ -435,7 +465,20 @@ function initSherpaOnnxOnlineCtcFstDecoderConfig(config, Module) {
 
   const graphLen = Module.lengthBytesUTF8(config.graph || '') + 1;
   const buffer = Module._malloc(graphLen);
-  Module.stringToUTF8(config.graph, buffer, graphLen);
+  Module.stringToUTF8(config.graph || '', buffer, graphLen);
+
+  Module.setValue(ptr, buffer, 'i8*');
+  Module.setValue(ptr + 4, config.maxActive || 3000, 'i32');
+  return {ptr: ptr, len: len, buffer: buffer};
+}
+
+function initSherpaOnnxOfflineCtcFstDecoderConfig(config, Module) {
+  const len = 2 * 4;
+  const ptr = Module._malloc(len);
+
+  const graphLen = Module.lengthBytesUTF8(config.graph || '') + 1;
+  const buffer = Module._malloc(graphLen);
+  Module.stringToUTF8(config.graph || '', buffer, graphLen);
 
   Module.setValue(ptr, buffer, 'i8*');
   Module.setValue(ptr + 4, config.maxActive || 3000, 'i32');
@@ -850,6 +893,25 @@ function initSherpaOnnxOfflineMedAsrCtcModelConfig(config, Module) {
 }
 
 function initSherpaOnnxOfflineFireRedAsrCtcModelConfig(config, Module) {
+  const n = Module.lengthBytesUTF8(config.model || '') + 1;
+
+  const buffer = Module._malloc(n);
+
+  const len = 1 * 4;  // 1 pointer
+  const ptr = Module._malloc(len);
+
+  Module.stringToUTF8(config.model || '', buffer, n);
+
+  Module.setValue(ptr, buffer, 'i8*');
+
+  return {
+    buffer: buffer,
+    ptr: ptr,
+    len: len,
+  };
+}
+
+function initSherpaOnnxOfflineW2vBertCtcModelConfig(config, Module) {
   const n = Module.lengthBytesUTF8(config.model || '') + 1;
 
   const buffer = Module._malloc(n);
@@ -1394,6 +1456,16 @@ function initSherpaOnnxOfflineModelConfig(config, Module) {
     };
   }
 
+  if (!('w2vBertCtc' in config)) {
+    config.w2vBertCtc = {
+      model: '',
+    };
+  }
+
+  if (!('kaldi' in config)) {
+    config.kaldi = {modelDir: ''};
+  }
+
   if (!('funasrNano' in config)) {
     config.funasrNano = {
       encoderAdaptor: '',
@@ -1517,11 +1589,16 @@ function initSherpaOnnxOfflineModelConfig(config, Module) {
   const cohereTranscribe = initSherpaOnnxOfflineCohereTranscribeModelConfig(
       config.cohereTranscribe, Module);
 
+  const w2vBertCtc =
+      initSherpaOnnxOfflineW2vBertCtcModelConfig(config.w2vBertCtc, Module);
+
+  const kaldi = initSherpaOnnxKaldiModelConfig(config.kaldi, Module);
+
   const len = transducer.len + paraformer.len + nemoCtc.len + whisper.len +
       tdnn.len + 8 * 4 + senseVoice.len + moonshine.len + fireRedAsr.len +
       dolphin.len + zipformerCtc.len + canary.len + wenetCtc.len +
       omnilingual.len + medasr.len + funasrNano.len + fireRedAsrCtc.len +
-      qwen3Asr.len + cohereTranscribe.len;
+      qwen3Asr.len + cohereTranscribe.len + w2vBertCtc.len + kaldi.len;
 
   const ptr = Module._malloc(len);
 
@@ -1555,7 +1632,7 @@ function initSherpaOnnxOfflineModelConfig(config, Module) {
   const buffer = Module._malloc(bufferLen);
 
   offset = 0;
-  Module.stringToUTF8(config.tokens, buffer, tokensLen);
+  Module.stringToUTF8(config.tokens || '', buffer, tokensLen);
   offset += tokensLen;
 
   Module.stringToUTF8(config.provider || 'cpu', buffer + offset, providerLen);
@@ -1650,6 +1727,12 @@ function initSherpaOnnxOfflineModelConfig(config, Module) {
   Module._CopyHeap(cohereTranscribe.ptr, cohereTranscribe.len, ptr + offset);
   offset += cohereTranscribe.len;
 
+  Module._CopyHeap(w2vBertCtc.ptr, w2vBertCtc.len, ptr + offset);
+  offset += w2vBertCtc.len;
+
+  Module._CopyHeap(kaldi.ptr, kaldi.len, ptr + offset);
+  offset += kaldi.len;
+
   return {
     buffer: buffer,
     ptr: ptr,
@@ -1671,7 +1754,9 @@ function initSherpaOnnxOfflineModelConfig(config, Module) {
     funasrNano: funasrNano,
     fireRedAsrCtc: fireRedAsrCtc,
     qwen3Asr: qwen3Asr,
-    cohereTranscribe: cohereTranscribe
+    cohereTranscribe: cohereTranscribe,
+    w2vBertCtc: w2vBertCtc,
+    kaldi: kaldi,
   };
 }
 
@@ -1697,12 +1782,21 @@ function initSherpaOnnxOfflineRecognizerConfig(config, Module) {
     };
   }
 
+  if (!('ctcFstDecoderConfig' in config)) {
+    config.ctcFstDecoderConfig = {
+      graph: '',
+      maxActive: 3000,
+    };
+  }
+
   const feat = initSherpaOnnxFeatureConfig(config.featConfig, Module);
   const model = initSherpaOnnxOfflineModelConfig(config.modelConfig, Module);
   const lm = initSherpaOnnxOfflineLMConfig(config.lmConfig, Module);
   const hr = initSherpaOnnxHomophoneReplacerConfig(config.hr, Module);
+  const ctcFstDecoder = initSherpaOnnxOfflineCtcFstDecoderConfig(
+      config.ctcFstDecoderConfig, Module);
 
-  const len = feat.len + model.len + lm.len + 7 * 4 + hr.len;
+  const len = feat.len + model.len + lm.len + 7 * 4 + hr.len + ctcFstDecoder.len;
   const ptr = Module._malloc(len);
 
   let offset = 0;
@@ -1768,6 +1862,9 @@ function initSherpaOnnxOfflineRecognizerConfig(config, Module) {
   Module._CopyHeap(hr.ptr, hr.len, ptr + offset);
   offset += hr.len;
 
+  Module._CopyHeap(ctcFstDecoder.ptr, ctcFstDecoder.len, ptr + offset);
+  offset += ctcFstDecoder.len;
+
   return {
     buffer: buffer,
     ptr: ptr,
@@ -1776,6 +1873,7 @@ function initSherpaOnnxOfflineRecognizerConfig(config, Module) {
     model: model,
     lm: lm,
     hr: hr,
+    ctcFstDecoder: ctcFstDecoder,
   };
 }
 
@@ -1835,6 +1933,20 @@ class OfflineStream {
     this.Module._free(pKey);
     return value;
   }
+
+  /**
+   * @param key {String} The option name
+   * @returns {Number} 1 if the option exists, 0 otherwise
+   */
+  hasOption(key) {
+    const keyLen = this.Module.lengthBytesUTF8(key) + 1;
+    const pKey = this.Module._malloc(keyLen);
+    this.Module.stringToUTF8(key, pKey, keyLen);
+    const ans =
+        this.Module._SherpaOnnxOfflineStreamHasOption(this.handle, pKey);
+    this.Module._free(pKey);
+    return ans;
+  }
 };
 
 class OfflineRecognizer {
@@ -1843,6 +1955,12 @@ class OfflineRecognizer {
     const config = initSherpaOnnxOfflineRecognizerConfig(configObj, Module);
     const handle = Module._SherpaOnnxCreateOfflineRecognizer(config.ptr);
     freeConfig(config, Module);
+
+    if (!handle) {
+      throw new Error(
+          'Failed to create OfflineRecognizer. Config:\n' +
+          JSON.stringify(configObj, null, 2));
+    }
 
     this.handle = handle;
     this.Module = Module;
@@ -1949,6 +2067,20 @@ class OnlineStream {
     this.Module._free(pKey);
     return value;
   }
+
+  /**
+   * @param key {String} The option name
+   * @returns {Number} 1 if the option exists, 0 otherwise
+   */
+  hasOption(key) {
+    const keyLen = this.Module.lengthBytesUTF8(key) + 1;
+    const pKey = this.Module._malloc(keyLen);
+    this.Module.stringToUTF8(key, pKey, keyLen);
+    const ans =
+        this.Module._SherpaOnnxOnlineStreamHasOption(this.handle, pKey);
+    this.Module._free(pKey);
+    return ans;
+  }
 };
 
 class OnlineRecognizer {
@@ -1958,6 +2090,12 @@ class OnlineRecognizer {
     const handle = Module._SherpaOnnxCreateOnlineRecognizer(config.ptr);
 
     freeConfig(config, Module);
+
+    if (!handle) {
+      throw new Error(
+          'Failed to create OnlineRecognizer. Config:\n' +
+          JSON.stringify(configObj, null, 2));
+    }
 
     this.handle = handle;
     this.Module = Module;
@@ -2007,5 +2145,6 @@ if (typeof process == 'object' && typeof process.versions == 'object' &&
   module.exports = {
     createOnlineRecognizer,
     OfflineRecognizer,
+    OfflineStream,
   };
 }
